@@ -130,8 +130,10 @@ export function NoteEditor({
     const selectedText = range.toString();
     const selectedBlocks = Array.from(editor.querySelectorAll("p, h1, h2, h3, h4, h5, h6"))
       .filter((candidate) => range.intersectsNode(candidate));
-    const currentBlock = parentElement?.closest("p, h1, h2, h3, h4, h5, h6");
-    const sourceText = (selectedText || currentBlock?.textContent || "").trim();
+    const blockCandidate = parentElement?.closest("p, h1, h2, h3, h4, h5, h6, div");
+    const currentBlock = blockCandidate === editor ? null : blockCandidate;
+    const directText = parentElement === editor ? editor.textContent ?? "" : "";
+    const sourceText = (selectedText || currentBlock?.textContent || directText).trim();
     const lines = selectedBlocks.length > 1
       ? selectedBlocks.map((candidate) => candidate.textContent ?? "").filter((line) => line.trim())
       : sourceText ? sourceText.split(/\r?\n/).filter((line) => line.trim()) : [""];
@@ -148,6 +150,8 @@ export function NoteEditor({
       selectedBlocks.slice(1).forEach((candidate) => candidate.remove());
     } else if (currentBlock && editor.contains(currentBlock)) {
       currentBlock.replaceWith(list);
+    } else if (directText && !selectedText) {
+      editor.replaceChildren(list);
     } else {
       range.deleteContents();
       range.insertNode(list);
