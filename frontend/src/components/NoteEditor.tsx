@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Bold, Heading2, Italic, Link2, List, ListOrdered, Save, Underline, X } from "lucide-react";
+import { Bold, Heading2, Italic, Link2, List, ListOrdered, Save, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Note } from "../types";
@@ -17,7 +17,6 @@ const serializeInline = (node: Node): string => {
     case "b": return children ? `**${children}**` : "";
     case "em":
     case "i": return children ? `*${children}*` : "";
-    case "u": return children ? `<u>${children}</u>` : "";
     case "del":
     case "s": return children ? `~~${children}~~` : "";
     case "code": return `\`${children}\``;
@@ -85,11 +84,11 @@ export function NoteEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const editorRef = useRef<HTMLDivElement>(null);
-  const initialHtml = useMemo(() => markdownToHtml(note?.content ?? ""), [note?._id]);
+  const initialHtml = useMemo(() => markdownToHtml(note?.content ?? ""), [note?._id, note?.content]);
 
   useEffect(() => {
-    if (editorRef.current) editorRef.current.innerHTML = initialHtml;
-  }, [initialHtml]);
+    if (!preview && editorRef.current) editorRef.current.innerHTML = markdownToHtml(content);
+  }, [initialHtml, preview]);
 
   const syncContent = () => {
     if (editorRef.current) setContent(htmlToMarkdown(editorRef.current.innerHTML));
@@ -109,7 +108,7 @@ export function NoteEditor({
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
     const key = event.key.toLowerCase();
-    const commands: Record<string, string> = { b: "bold", i: "italic", u: "underline" };
+    const commands: Record<string, string> = { b: "bold", i: "italic" };
     if (commands[key]) {
       event.preventDefault();
       runCommand(commands[key]);
@@ -180,7 +179,6 @@ export function NoteEditor({
         <div className="editorbar" role="toolbar" aria-label="Text formatting">
           {toolbarButton("Bold (Ctrl+B)", "bold", <Bold size={16} />)}
           {toolbarButton("Italic (Ctrl+I)", "italic", <Italic size={16} />)}
-          {toolbarButton("Underline (Ctrl+U)", "underline", <Underline size={16} />)}
           {toolbarButton("Heading", "formatBlock", <Heading2 size={16} />, "h2")}
           {toolbarButton("Bulleted list (Ctrl+Shift+8)", "insertUnorderedList", <List size={16} />)}
           {toolbarButton("Numbered list (Ctrl+Shift+7)", "insertOrderedList", <ListOrdered size={16} />)}
