@@ -18,13 +18,13 @@ describe("rich text note editor", () => {
     expect(document.execCommand).toHaveBeenNthCalledWith(2, "italic", false, undefined);
   });
 
-  it("provides accessible toolbar buttons for common formatting", () => {
+  it("supports keyboard shortcuts for bulleted and numbered lists", () => {\n    render(<NoteEditor note={null} onClose={jest.fn()} onSave={jest.fn().mockResolvedValue(undefined)} />);\n    const editor = screen.getByRole("textbox", { name: "Note content" });\n\n    fireEvent.keyDown(editor, { key: "*", code: "Digit8", ctrlKey: true, shiftKey: true });\n    fireEvent.keyDown(editor, { key: "&", code: "Digit7", ctrlKey: true, shiftKey: true });\n\n    expect(document.execCommand).toHaveBeenNthCalledWith(1, "insertUnorderedList", false, undefined);\n    expect(document.execCommand).toHaveBeenNthCalledWith(2, "insertOrderedList", false, undefined);\n  });\n\n  it("provides accessible toolbar buttons for common formatting", () => {
     render(<NoteEditor note={null} onClose={jest.fn()} onSave={jest.fn().mockResolvedValue(undefined)} />);
 
     expect(screen.getByRole("toolbar", { name: "Text formatting" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Bold (Ctrl+B)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Italic (Ctrl+I)" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Underline (Ctrl+U)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Heading" })).toBeInTheDocument();\n    expect(screen.getByRole("button", { name: "Bulleted list (Ctrl+Shift+8)" })).toBeInTheDocument();
   });
 
   it("converts visible rich-text formatting back to Markdown when saving", async () => {
