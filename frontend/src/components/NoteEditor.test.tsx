@@ -32,6 +32,7 @@ describe("rich text note editor", () => {
     selection?.addRange(range);
 
     fireEvent.click(screen.getByRole("button", { name: "Bulleted list (Ctrl+Shift+8)" }));
+    fireEvent.input(editor);
     expect(editor.querySelector("ul")).toBeInTheDocument();
     expect(editor.querySelectorAll("ul > li")).toHaveLength(2);
 
@@ -41,7 +42,9 @@ describe("rich text note editor", () => {
     selection?.removeAllRanges();
     selection?.addRange(numberedRange);
     fireEvent.click(screen.getByRole("button", { name: "Numbered list (Ctrl+Shift+7)" }));
+    fireEvent.input(editor);
     expect(editor.querySelector("ol")).toBeInTheDocument();
+    expect(editor.querySelectorAll("ol > li")).toHaveLength(2);
 
     fireEvent.click(screen.getByRole("button", { name: /Save note/ }));
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
@@ -51,10 +54,23 @@ describe("rich text note editor", () => {
 
   it("supports keyboard shortcuts for bulleted and numbered lists", () => {
     render(<NoteEditor note={null} onClose={jest.fn()} onSave={jest.fn().mockResolvedValue(undefined)} />);
-    const editor = screen.getByRole("textbox", { name: "Note content" });
+    const editor = screen.getByRole("textbox", { name: "Note content" }) as HTMLDivElement;
+    editor.innerHTML = "<p>Task one</p><p>Task two</p>";
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
     fireEvent.keyDown(editor, { key: "*", code: "Digit8", ctrlKey: true, shiftKey: true });
+    expect(editor.querySelectorAll("ul > li")).toHaveLength(2);
+
+    editor.innerHTML = "<p>Task one</p><p>Task two</p>";
+    const numberedRange = document.createRange();
+    numberedRange.selectNodeContents(editor);
+    selection?.removeAllRanges();
+    selection?.addRange(numberedRange);
     fireEvent.keyDown(editor, { key: "&", code: "Digit7", ctrlKey: true, shiftKey: true });
-    expect(document.execCommand).not.toHaveBeenCalled();
+    expect(editor.querySelectorAll("ol > li")).toHaveLength(2);
   });
 
   it("provides accessible toolbar buttons for common formatting", () => {
