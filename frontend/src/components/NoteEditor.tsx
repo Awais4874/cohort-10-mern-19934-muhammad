@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Bold, Heading2, Italic, Link2, List, ListOrdered, Save, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -8,10 +8,10 @@ import type { Note } from "../types";
 const markdownToHtml = (markdown: string) =>
   renderToStaticMarkup(<ReactMarkdown remarkPlugins={[remarkGfm]}>{markdown || ""}</ReactMarkdown>);
 
-const serializeInline = (node: Node): string => {
+const inlineMarkdown = (node: Node): string => {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
   if (!(node instanceof HTMLElement)) return "";
-  const children = Array.from(node.childNodes).map(serializeInline).join("");
+  const children = Array.from(node.childNodes).map(inlineMarkdown).join("");
   switch (node.tagName.toLowerCase()) {
     case "strong":
     case "b": return children ? `**${children}**` : "";
@@ -29,38 +29,43 @@ const serializeInline = (node: Node): string => {
   }
 };
 
+const listMarkdown = (list: HTMLElement, depth = 0): string => {
+  const ordered = list.tagName.toLowerCase() === "ol";
+  const start = Number(list.getAttribute("start") || 1);
+  const indent = "  ".repeat(depth);
+  return Array.from(list.children)
+    .filter((child) => child.tagName.toLowerCase() === "li")
+    .map((item, index) => {
+      const nestedLists = Array.from(item.children)
+        .filter((child) => ["ul", "ol"].includes(child.tagName.toLowerCase())) as HTMLElement[];
+      const body = Array.from(item.childNodes)
+        .filter((child) => !(child instanceof HTMLElement && ["ul", "ol"].includes(child.tagName.toLowerCase())))
+        .map(inlineMarkdown).join("").replace(/\s+$/g, "");
+      const marker = ordered ? `${start + index}.` : "-";
+      const nested = nestedLists.map((nestedList) => listMarkdown(nestedList, depth + 1)).join("");
+      return `${indent}${marker} ${body}\n${nested}`;
+    }).join("");
+};
+
 const htmlToMarkdown = (html: string): string => {
   const parsed = new DOMParser().parseFromString(html, "text/html");
-  const renderBlock = (node: Node): string => {
+  const blocks = (node: Node): string => {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
     if (!(node instanceof HTMLElement)) return "";
     const tag = node.tagName.toLowerCase();
-    if (tag === "ul" || tag === "ol") {
-      const items = Array.from(node.children).filter((child) => child.tagName.toLowerCase() === "li");
-      return items.map((item, index) => {
-        const body = Array.from(item.childNodes).map((child) =>
-          child instanceof HTMLElement && ["ul", "ol"].includes(child.tagName.toLowerCase())
-            ? "" : renderBlock(child),
-        ).join("").trim();
-        const nested = Array.from(item.children)
-          .filter((child) => ["ul", "ol"].includes(child.tagName.toLowerCase()))
-          .map(renderBlock).join("");
-        return tag === "ol" ? `${index + 1}. ${body}${nested}` : `- ${body}${nested}`;
-      }).join("\n") + "\n";
+    if (tag === "ul" || tag === "ol") return listMarkdown(node);
+    if (/^h[1-6]$/.test(tag)) return `${"#".repeat(Number(tag[1]))} ${Array.from(node.childNodes).map(inlineMarkdown).join("").trim()}\n\n`;
+    if (tag === "blockquote") {
+      const text = Array.from(node.childNodes).map(blocks).join("").trim();
+      return text.split("\n").map((line) => `> ${line}`).join("\n") + "\n\n";
     }
-    if (tag === "li") return Array.from(node.childNodes).map(renderBlock).join("");
-    const inner = Array.from(node.childNodes).map((child) =>
+    if (tag === "p" || tag === "div") return Array.from(node.childNodes).map((child) =>
       child instanceof HTMLElement && ["ul", "ol"].includes(child.tagName.toLowerCase())
-        ? renderBlock(child) : renderBlock(child),
-    ).join("");
-    if (/^h[1-6]$/.test(tag)) return `${"#".repeat(Number(tag[1]))} ${inner.trim()}\n\n`;
-    if (tag === "p" || tag === "div" || tag === "blockquote") {
-      const prefix = tag === "blockquote" ? "> " : "";
-      return `${prefix}${inner.trim()}\n\n`;
-    }
-    return serializeInline(node);
+        ? blocks(child) : inlineMarkdown(child),
+    ).join("").trim() + "\n\n";
+    return inlineMarkdown(node);
   };
-  return Array.from(parsed.body.childNodes).map(renderBlock).join("")
+  return Array.from(parsed.body.childNodes).map(blocks).join("")
     .replace(/[\t ]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -84,25 +89,87 @@ export function NoteEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const editorRef = useRef<HTMLDivElement>(null);
-  const initialHtml = useMemo(() => markdownToHtml(note?.content ?? ""), [note?._id, note?.content]);
 
   useEffect(() => {
     if (!preview && editorRef.current) editorRef.current.innerHTML = markdownToHtml(content);
-  }, [initialHtml, preview]);
+  }, [preview]); // Populate on mount and when returning from preview; do not overwrite active typing.
 
   const syncContent = () => {
     if (editorRef.current) setContent(htmlToMarkdown(editorRef.current.innerHTML));
   };
 
+  const applyList = (kind: "ul" | "ol") => {
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    if (!editor || !selection || selection.rangeCount === 0) return;
+    const range = selection.getRangeAt(0);
+    if (!editor.contains(range.commonAncestorContainer)) return;
+
+    const parentElement = range.startContainer.nodeType === Node.ELEMENT_NODE
+      ? range.startContainer as HTMLElement : range.startContainer.parentElement;
+    const existingList = parentElement?.closest("ul, ol");
+    if (existingList && editor.contains(existingList)) {
+      const currentKind = existingList.tagName.toLowerCase();
+      if (currentKind === kind) {
+        const fragment = document.createDocumentFragment();
+        Array.from(existingList.children).forEach((item) => {
+          const paragraph = document.createElement("p");
+          while (item.firstChild) paragraph.appendChild(item.firstChild);
+          fragment.appendChild(paragraph);
+        });
+        existingList.replaceWith(fragment);
+      } else {
+        const replacement = document.createElement(kind);
+        while (existingList.firstChild) replacement.appendChild(existingList.firstChild);
+        existingList.replaceWith(replacement);
+      }
+      syncContent();
+      return;
+    }
+
+    const selectedText = range.toString();
+    const block = parentElement?.closest("p, div, h1, h2, h3, h4, h5, h6");
+    const sourceText = (selectedText || block?.textContent || "").trim();
+    const lines = sourceText ? sourceText.split(/\r?\n/).filter((line) => line.trim()) : [""];
+    if (!selectedText && !block && !sourceText) return;
+
+    const list = document.createElement(kind);
+    lines.forEach((line) => {
+      const item = document.createElement("li");
+      item.textContent = line;
+      list.appendChild(item);
+    });
+    if (block && editor.contains(block)) {
+      block.replaceWith(list);
+    } else {
+      range.deleteContents();
+      range.insertNode(list);
+    }
+    const lastItem = list.lastElementChild;
+    if (lastItem) {
+      const caret = document.createRange();
+      caret.selectNodeContents(lastItem);
+      caret.collapse(false);
+      selection.removeAllRanges();
+      selection.addRange(caret);
+    }
+    editor.focus();
+    syncContent();
+  };
+
   const runCommand = (command: string, value?: string) => {
-    editorRef.current?.focus();
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.focus();
+    if (command === "insertUnorderedList") return applyList("ul");
+    if (command === "insertOrderedList") return applyList("ol");
     document.execCommand(command, false, value);
     syncContent();
   };
 
   const addLink = () => {
     const href = window.prompt("Enter the link URL (https://…):");
-    if (href && /^https?:\/\//i.test(href)) runCommand("createLink", href);
+    if (href && /^(https?:\/\/|mailto:)/i.test(href)) runCommand("createLink", href);
   };
 
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -115,10 +182,10 @@ export function NoteEditor({
     } else if (key === "k") {
       event.preventDefault();
       addLink();
-    } else if (event.shiftKey && (key === "8" || event.code === "Digit8")) {
+    } else if (event.shiftKey && (event.code === "Digit8" || key === "*")) {
       event.preventDefault();
       runCommand("insertUnorderedList");
-    } else if (event.shiftKey && (key === "7" || event.code === "Digit7")) {
+    } else if (event.shiftKey && (event.code === "Digit7" || key === "&")) {
       event.preventDefault();
       runCommand("insertOrderedList");
     }
@@ -126,8 +193,8 @@ export function NoteEditor({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    syncContent();
     const latestContent = editorRef.current ? htmlToMarkdown(editorRef.current.innerHTML) : content;
+    setContent(latestContent);
     setBusy(true);
     setError("");
     try {
@@ -168,14 +235,7 @@ export function NoteEditor({
           </div>
           <button type="button" className="icon" onClick={onClose} aria-label="Close editor"><X /></button>
         </header>
-        <input
-          aria-label="Note title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          maxLength={120}
-          placeholder="Give this note a title…"
-          required
-        />
+        <input aria-label="Note title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Give this note a title…" required />
         <div className="editorbar" role="toolbar" aria-label="Text formatting">
           {toolbarButton("Bold (Ctrl+B)", "bold", <Bold size={16} />)}
           {toolbarButton("Italic (Ctrl+I)", "italic", <Italic size={16} />)}
