@@ -133,18 +133,27 @@ export function NoteEditor({
     const blockCandidate = parentElement?.closest("p, h1, h2, h3, h4, h5, h6, div");
     const currentBlock = blockCandidate === editor ? null : blockCandidate;
     const directText = parentElement === editor ? editor.textContent ?? "" : "";
-    const sourceText = (selectedText || currentBlock?.textContent || directText).trim();
-    const lines = selectedBlocks.length > 1
-      ? selectedBlocks.map((candidate) => candidate.textContent ?? "").filter((line) => line.trim())
-      : sourceText ? sourceText.split(/\r?\n/).filter((line) => line.trim()) : [""];
-    if (!selectedText && !currentBlock && !sourceText && selectedBlocks.length === 0) return;
+    const sourceText = (currentBlock?.textContent || directText || selectedText).trim();
+    if (!sourceText && selectedBlocks.length === 0) return;
 
     const list = document.createElement(kind);
-    lines.forEach((line) => {
+    if (selectedBlocks.length > 0) {
+      selectedBlocks.forEach((block) => {
+        const item = document.createElement("li");
+        Array.from(block.childNodes).forEach((child) => item.appendChild(child.cloneNode(true)));
+        list.appendChild(item);
+      });
+    } else if (currentBlock) {
       const item = document.createElement("li");
-      item.textContent = line;
+      Array.from(currentBlock.childNodes).forEach((child) => item.appendChild(child.cloneNode(true)));
       list.appendChild(item);
-    });
+    } else {
+      sourceText.split(/\\r?\\n/).filter((line) => line.trim()).forEach((line) => {
+        const item = document.createElement("li");
+        item.textContent = line;
+        list.appendChild(item);
+      });
+    }
     if (selectedBlocks.length > 0) {
       selectedBlocks[0].replaceWith(list);
       selectedBlocks.slice(1).forEach((candidate) => candidate.remove());
