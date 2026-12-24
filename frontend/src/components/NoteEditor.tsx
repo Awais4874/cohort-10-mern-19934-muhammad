@@ -128,10 +128,14 @@ export function NoteEditor({
     }
 
     const selectedText = range.toString();
-    const block = parentElement?.closest("p, div, h1, h2, h3, h4, h5, h6");
-    const sourceText = (selectedText || block?.textContent || "").trim();
-    const lines = sourceText ? sourceText.split(/\r?\n/).filter((line) => line.trim()) : [""];
-    if (!selectedText && !block && !sourceText) return;
+    const selectedBlocks = Array.from(editor.querySelectorAll("p, h1, h2, h3, h4, h5, h6"))
+      .filter((candidate) => range.intersectsNode(candidate));
+    const currentBlock = parentElement?.closest("p, h1, h2, h3, h4, h5, h6");
+    const sourceText = (selectedText || currentBlock?.textContent || "").trim();
+    const lines = selectedBlocks.length > 1
+      ? selectedBlocks.map((candidate) => candidate.textContent ?? "").filter((line) => line.trim())
+      : sourceText ? sourceText.split(/\r?\n/).filter((line) => line.trim()) : [""];
+    if (!selectedText && !currentBlock && !sourceText && selectedBlocks.length === 0) return;
 
     const list = document.createElement(kind);
     lines.forEach((line) => {
@@ -139,8 +143,11 @@ export function NoteEditor({
       item.textContent = line;
       list.appendChild(item);
     });
-    if (block && editor.contains(block)) {
-      block.replaceWith(list);
+    if (selectedBlocks.length > 0) {
+      selectedBlocks[0].replaceWith(list);
+      selectedBlocks.slice(1).forEach((candidate) => candidate.remove());
+    } else if (currentBlock && editor.contains(currentBlock)) {
+      currentBlock.replaceWith(list);
     } else {
       range.deleteContents();
       range.insertNode(list);
