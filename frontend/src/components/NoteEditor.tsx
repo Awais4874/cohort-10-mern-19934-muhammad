@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Bold, Heading2, Italic, Link2, List, ListOrdered, Save, Underline, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -116,10 +116,10 @@ export function NoteEditor({
     } else if (key === "k") {
       event.preventDefault();
       addLink();
-    } else if (event.shiftKey && key === "8") {
+    } else if (event.shiftKey && (key === "8" || event.code === "Digit8")) {
       event.preventDefault();
       runCommand("insertUnorderedList");
-    } else if (event.shiftKey && key === "7") {
+    } else if (event.shiftKey && (key === "7" || event.code === "Digit7")) {
       event.preventDefault();
       runCommand("insertOrderedList");
     }
@@ -147,13 +147,13 @@ export function NoteEditor({
     }
   }
 
-  const toolbarButton = (label: string, command: string, icon: React.ReactNode) => (
+  const toolbarButton = (label: string, command: string, icon: ReactNode, value?: string) => (
     <button
       type="button"
       title={label}
       aria-label={label}
       onMouseDown={(event) => event.preventDefault()}
-      onClick={() => runCommand(command)}
+      onClick={() => runCommand(command, value)}
     >
       {icon}
     </button>
@@ -181,7 +181,7 @@ export function NoteEditor({
           {toolbarButton("Bold (Ctrl+B)", "bold", <Bold size={16} />)}
           {toolbarButton("Italic (Ctrl+I)", "italic", <Italic size={16} />)}
           {toolbarButton("Underline (Ctrl+U)", "underline", <Underline size={16} />)}
-          {toolbarButton("Heading", "formatBlock", <Heading2 size={16} />)}
+          {toolbarButton("Heading", "formatBlock", <Heading2 size={16} />, "h2")}
           {toolbarButton("Bulleted list (Ctrl+Shift+8)", "insertUnorderedList", <List size={16} />)}
           {toolbarButton("Numbered list (Ctrl+Shift+7)", "insertOrderedList", <ListOrdered size={16} />)}
           <button type="button" title="Link (Ctrl+K)" aria-label="Link (Ctrl+K)" onMouseDown={(event) => event.preventDefault()} onClick={addLink}>
