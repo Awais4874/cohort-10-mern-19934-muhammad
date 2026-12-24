@@ -159,7 +159,7 @@ export function NoteEditor({
       selectedBlocks.slice(1).forEach((candidate) => candidate.remove());
     } else if (currentBlock && editor.contains(currentBlock)) {
       currentBlock.replaceWith(list);
-    } else if (directText && !selectedText) {
+    } else if (directText) {
       editor.replaceChildren(list);
     } else {
       range.deleteContents();
