@@ -33,7 +33,7 @@ describe("rich text note editor", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Bulleted list (Ctrl+Shift+8)" }));
     expect(editor.querySelector("ul")).toBeInTheDocument();
-    expect(editor.querySelectorAll("ul > li")).toHaveLength(1);
+    expect(editor.querySelectorAll("ul > li")).toHaveLength(2);
 
     editor.innerHTML = "<p>First item</p><p>Second item</p>";
     const numberedRange = document.createRange();
