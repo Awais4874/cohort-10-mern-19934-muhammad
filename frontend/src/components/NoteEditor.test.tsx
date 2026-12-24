@@ -24,7 +24,7 @@ describe("rich text note editor", () => {
     render(<NoteEditor note={null} onClose={jest.fn()} onSave={onSave} />);
     fillTitle();
     const editor = screen.getByRole("textbox", { name: "Note content" }) as HTMLDivElement;
-    editor.innerHTML = "<p>First item</p><p>Second item</p>";
+    editor.innerHTML = "<p>First <strong>item</strong></p><p>Second item</p>";
     const selection = window.getSelection();
     const range = document.createRange();
     range.selectNodeContents(editor);
@@ -35,6 +35,11 @@ describe("rich text note editor", () => {
     fireEvent.input(editor);
     expect(editor.querySelector("ul")).toBeInTheDocument();
     expect(editor.querySelectorAll("ul > li")).toHaveLength(2);
+    expect(editor.querySelector("ul > li strong")).toHaveTextContent("item");
+    fireEvent.click(screen.getByRole("button", { name: /Save note/ }));
+    await waitFor(() => expect(onSave).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      content: expect.stringContaining("- First **item**"),
+    })));
 
     editor.innerHTML = "<p>First item</p><p>Second item</p>";
     const numberedRange = document.createRange();
@@ -47,7 +52,7 @@ describe("rich text note editor", () => {
     expect(editor.querySelectorAll("ol > li")).toHaveLength(2);
 
     fireEvent.click(screen.getByRole("button", { name: /Save note/ }));
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+    await waitFor(() => expect(onSave).toHaveBeenNthCalledWith(2, expect.objectContaining({
       content: expect.stringContaining("1. First item"),
     })));
   });
